@@ -40,6 +40,7 @@ class ContentViewModel: ObservableObject {
     /// Retry action that re-sends the failed message.
     @Published var errorBySession: [UUID: String] = [:]
     private var lastUserMessageBySession: [UUID: String] = [:]
+    private var lastUserAttachmentsBySession: [UUID: [URL]] = [:]
 
     /// Active PTY sessions, keyed by app session UUID.
     private var ptySessions: [UUID: PTYService] = [:]
@@ -103,9 +104,14 @@ class ContentViewModel: ObservableObject {
         sessions = sessionService.getAllSessions()
     }
 
-    func addSession() {
-        let session = sessionService.createSession(name: "New Session", project: nil)
+    func addSession(named name: String = "New Session", project: Project? = nil) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let session = sessionService.createSession(
+            name: trimmed.isEmpty ? "New Session" : trimmed,
+            project: project
+        )
         sessions.append(session)
+        selectedSidebarItem = .session(session)
     }
 
     func startSession(for project: Project) {
@@ -197,7 +203,8 @@ class ContentViewModel: ObservableObject {
             return
         }
         dismissError(for: session)
-        sendMessage(content, in: session)
+        let attachments = lastUserAttachmentsBySession[session.id] ?? []
+        sendMessage(content, attachments: attachments, in: session)
     }
 
     func loadMessages(for session: Session) {
@@ -213,11 +220,17 @@ class ContentViewModel: ObservableObject {
         saveMessages(for: session)
     }
 
-    func sendMessage(_ content: String, in session: Session) {
+    func sendMessage(_ content: String, attachments: [URL] = [], in session: Session) {
+        // Build the actual prompt: embed attached file contents as fenced code
+        // blocks so Claude can read them. Large/unreadable files become a
+        // path-only reference.
+        let prompt = Self.buildPrompt(content: content, attachments: attachments)
+
         let userMessage = Message(
             content: content,
             isUser: true,
-            timestamp: Date()
+            timestamp: Date(),
+            attachments: attachments.map { $0.path }
         )
 
         var messages = messagesBySession[session.id] ?? []
@@ -226,6 +239,7 @@ class ContentViewModel: ObservableObject {
 
         // Remember the message so Retry can re-send it after a failure.
         lastUserMessageBySession[session.id] = content
+        lastUserAttachmentsBySession[session.id] = attachments
         errorBySession.removeValue(forKey: session.id)
 
         // Send to Claude Code CLI
@@ -251,7 +265,7 @@ class ContentViewModel: ObservableObject {
                 )
 
                 // Send message and collect streaming response
-                try await claudeCodeService.sendMessage(content, sessionId: session.id,
+                try await claudeCodeService.sendMessage(prompt, sessionId: session.id,
                     onOutput: { [weak self] output in
                         guard let self = self else { return }
 
@@ -333,6 +347,59 @@ class ContentViewModel: ObservableObject {
                 self.errorBySession[session.id] = error.localizedDescription
                 self.objectWillChange.send()
             }
+        }
+    }
+
+    // MARK: - Prompt Building
+
+    /// Builds the prompt sent to Claude Code. Attached files whose contents fit
+    /// the embed budget are inlined as fenced code blocks; anything else is
+    /// included as a path-only reference so Claude still knows the file exists.
+    static func buildPrompt(content: String, attachments: [URL]) -> String {
+        guard !attachments.isEmpty else { return content }
+
+        var sections: [String] = []
+        for url in attachments {
+            if let text = FilePicker.contents(for: url) {
+                let language = Self.languageHint(for: url)
+                sections.append("""
+                [Attached file: \(url.path)]
+                ```\(language)
+                \(text)
+                ```
+                """)
+            } else {
+                sections.append("[Attached file: \(url.path)] (content not embedded — too large or not readable text)")
+            }
+        }
+        sections.append(content)
+        return sections.joined(separator: "\n\n")
+    }
+
+    /// Maps a file extension to a fence language for embedded attachments.
+    static func languageHint(for url: URL) -> String {
+        switch url.pathExtension.lowercased() {
+        case "swift": return "swift"
+        case "py": return "python"
+        case "js", "mjs", "cjs": return "javascript"
+        case "ts": return "typescript"
+        case "jsx": return "jsx"
+        case "tsx": return "tsx"
+        case "json": return "json"
+        case "yml", "yaml": return "yaml"
+        case "md", "markdown": return "markdown"
+        case "sh", "bash", "zsh": return "bash"
+        case "html": return "html"
+        case "css": return "css"
+        case "sql": return "sql"
+        case "go": return "go"
+        case "rs": return "rust"
+        case "rb": return "ruby"
+        case "java": return "java"
+        case "c", "h": return "c"
+        case "cpp", "cc", "hpp": return "cpp"
+        case "txt", "text": return "text"
+        default: return ""
         }
     }
 

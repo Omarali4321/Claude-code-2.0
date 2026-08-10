@@ -16,6 +16,8 @@ struct SidebarView: View {
     @State private var renameTarget: SidebarItem?
     @State private var deleteTarget: SidebarItem?
     @State private var renameText = ""
+    @State private var showNewSessionSheet = false
+    @State private var newSessionName = ""
 
     private var filteredProjects: [Project] {
         guard !searchText.isEmpty else { return viewModel.projects }
@@ -85,7 +87,10 @@ struct SidebarView: View {
                     Button(action: { viewModel.addProject() }) {
                         Label("New Project", systemImage: "folder.badge.plus")
                     }
-                    Button(action: { viewModel.addSession() }) {
+                    Button(action: {
+                        newSessionName = ""
+                        showNewSessionSheet = true
+                    }) {
                         Label("New Session", systemImage: "plus.bubble")
                     }
                 } label: {
@@ -95,6 +100,9 @@ struct SidebarView: View {
         }
         .sheet(item: $renameTarget) { target in
             renameSheet(target)
+        }
+        .sheet(isPresented: $showNewSessionSheet) {
+            newSessionSheet
         }
         .confirmationDialog(
             "Delete",
@@ -154,6 +162,64 @@ struct SidebarView: View {
         default:
             return "Are you sure?"
         }
+    }
+
+    /// Current project, when a project is selected in the sidebar — used to
+    /// pre-associate a newly created session.
+    private var currentProject: Project? {
+        if case .project(let project) = viewModel.selectedSidebarItem {
+            return project
+        }
+        return nil
+    }
+
+    @ViewBuilder
+    private var newSessionSheet: some View {
+        VStack(spacing: 16) {
+            Text("New Session")
+                .font(.headline)
+
+            if let project = currentProject {
+                Text("Project: \(project.name)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            TextField("Session name", text: $newSessionName)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(createSession)
+
+            HStack {
+                Button("Cancel") {
+                    showNewSessionSheet = false
+                }
+                .keyboardShortcut(.cancelAction)
+
+                Button("Create") {
+                    createSession()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding()
+        .frame(width: 300)
+        .onAppear {
+            newSessionName = defaultSessionName
+        }
+    }
+
+    /// Suggest a name for a brand-new session based on context.
+    private var defaultSessionName: String {
+        let count = viewModel.sessions.count + 1
+        if let project = currentProject {
+            return "\(project.name) \(count)"
+        }
+        return "New Session \(count)"
+    }
+
+    private func createSession() {
+        viewModel.addSession(named: newSessionName, project: currentProject)
+        showNewSessionSheet = false
     }
 
     @ViewBuilder

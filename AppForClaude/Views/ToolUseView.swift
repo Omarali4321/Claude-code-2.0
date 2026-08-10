@@ -8,13 +8,16 @@
 import SwiftUI
 
 /// Card showing a single Claude Code tool invocation (Bash, Read, Edit, …),
-/// its input, and its result. Status is color-coded and input/result are
-/// expandable.
+/// its input, and its result. Status is color-coded and animated: a spinner
+/// while running, then the result fades/slides in with its success or error
+/// color.
 struct ToolUseView: View {
     let toolUse: ToolUse
 
     @State private var showInput = false
     @State private var showResult = false
+
+    private var isRunning: Bool { toolUse.status == .running }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -22,12 +25,19 @@ struct ToolUseView: View {
             HStack(spacing: 6) {
                 Image(systemName: iconName)
                     .foregroundStyle(statusColor)
+                    .symbolRenderingMode(.hierarchical)
 
                 Text(toolUse.name)
                     .font(.caption)
                     .fontWeight(.semibold)
 
                 Spacer()
+
+                if isRunning {
+                    ProgressView()
+                        .controlSize(.mini)
+                        .accessibilityHidden(true)
+                }
 
                 statusBadge
             }
@@ -52,10 +62,11 @@ struct ToolUseView: View {
                         .padding(8)
                         .background(Color.secondary.opacity(0.08))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
 
-            // Result (collapsible)
+            // Result (collapsible, animates in on completion)
             if let result = toolUse.result, !result.isEmpty {
                 Button {
                     withAnimation { showResult.toggle() }
@@ -73,20 +84,25 @@ struct ToolUseView: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
-                        .background(Color.secondary.opacity(0.08))
+                        .background(statusColor.opacity(0.08))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
         }
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: 8)
-                .fill(Color.blue.opacity(0.06))
+                .fill(isRunning
+                      ? statusColor.opacity(0.08)
+                      : Color(nsColor: .quaternarySystemFill).opacity(0.6))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8)
-                .stroke(Color.blue.opacity(0.15))
+                .stroke(statusColor.opacity(isRunning ? 0.35 : 0.18), lineWidth: 1)
         )
+        .shadow(color: statusColor.opacity(isRunning ? 0.15 : 0), radius: 6, y: 1)
+        .animation(.easeInOut(duration: 0.25), value: toolUse.status)
         .contextMenu {
             if !toolUse.input.isEmpty {
                 Button("Copy Input") {

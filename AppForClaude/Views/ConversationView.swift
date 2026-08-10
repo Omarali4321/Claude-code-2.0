@@ -34,16 +34,26 @@ struct ConversationView: View {
 
                 Spacer()
 
-                // Stop button appears only while a response is streaming.
+                // Streaming indicator + Stop button appear only while a
+                // response is being generated.
                 if viewModel.isStreaming(in: session) {
-                    Button(action: { viewModel.stopClaudeGeneration(for: session) }) {
-                        Label("Stop", systemImage: "stop.fill")
-                            .labelStyle(.iconOnly)
+                    HStack(spacing: 8) {
+                        ProgressView()
+                            .controlSize(.small)
+                            .accessibilityLabel("Streaming")
+                        Text("Claude is responding…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Button(action: { viewModel.stopClaudeGeneration(for: session) }) {
+                            Label("Stop", systemImage: "stop.fill")
+                                .labelStyle(.iconOnly)
+                        }
+                        .buttonStyle(.borderless)
+                        .foregroundStyle(.red)
+                        .help("Stop generating")
                     }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.red)
-                    .help("Stop generating")
-                    .transition(.opacity)
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
                 }
 
                 Button(action: { newSessionName = session.name; showRenameSheet = true }) {
@@ -84,10 +94,11 @@ struct ConversationView: View {
                     LazyVStack(alignment: .leading, spacing: 16) {
 
                         ForEach(viewModel.messages(for: session)) { message in
-                            MessageRow(message: message, onDelete: {
+                            MessageBubbleView(message: message, onDelete: {
                                 viewModel.deleteMessage(message, in: session)
                             })
                             .id(message.id)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
 
                         // Animated typing dots while waiting for the first chunk.
@@ -116,6 +127,8 @@ struct ConversationView: View {
                         }
                     }
                     .padding()
+                    .animation(.spring(response: 0.35, dampingFraction: 0.85),
+                               value: viewModel.messages(for: session).count)
                 }
                 .onChange(of: viewModel.messages(for: session).count) {
                     scrollToBottom(proxy)
@@ -152,9 +165,8 @@ struct ConversationView: View {
             // Input area
             MessageInputView(
                 messageText: $messageText,
-                onSend: {
-                    viewModel.sendMessage(messageText, in: session)
-                    messageText = ""
+                onSend: { text, attachments in
+                    viewModel.sendMessage(text, attachments: attachments, in: session)
                 }
             )
             .focused($isInputFocused)
@@ -241,64 +253,3 @@ struct ConversationView: View {
     }
 }
 
-struct MessageRow: View {
-    let message: Message
-    var onDelete: (() -> Void)? = nil
-
-    @State private var showDeleteConfirmation = false
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: message.isUser ? "person.circle.fill" : "sparkles.square.filled.on.square")
-                .font(.title2)
-                .foregroundStyle(message.isUser ? .blue : .purple)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text(message.isUser ? "You" : "Claude")
-                    .font(.subheadline)
-                    .fontWeight(.semibold)
-
-                if message.isUser {
-                    Text(message.content)
-                        .textSelection(.enabled)
-                } else {
-                    MessageContentView(message: message)
-                }
-
-                Text(message.timestamp, style: .time)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 40)
-        }
-        .padding(.horizontal)
-        .contextMenu {
-            Button("Copy Message Text") {
-                copyMessageText()
-            }
-            if onDelete != nil {
-                Divider()
-                Button("Delete Message", role: .destructive) {
-                    showDeleteConfirmation = true
-                }
-            }
-        }
-        .confirmationDialog("Delete Message", isPresented: $showDeleteConfirmation) {
-            Button("Delete", role: .destructive) {
-                onDelete?()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Delete this message from the conversation?")
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(message.isUser ? "Message from you" : "Message from Claude")
-    }
-
-    private func copyMessageText() {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(message.content, forType: .string)
-    }
-}

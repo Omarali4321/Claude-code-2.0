@@ -42,6 +42,8 @@
 		AA0033 /* AnsiScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0033 /* AnsiScreen.swift */; };
 		AA0034 /* StatusBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0034 /* StatusBarView.swift */; };
 		AA0035 /* SessionWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0035 /* SessionWindowView.swift */; };
+		AA0036 /* FilePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0036 /* FilePicker.swift */; };
+		AA0037 /* MessageBubbleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0037 /* MessageBubbleView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -80,6 +82,8 @@
 		BB0033 /* AnsiScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnsiScreen.swift; sourceTree = "<group>"; };
 		BB0034 /* StatusBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarView.swift; sourceTree = "<group>"; };
 		BB0035 /* SessionWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionWindowView.swift; sourceTree = "<group>"; };
+		BB0036 /* FilePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePicker.swift; sourceTree = "<group>"; };
+		BB0037 /* MessageBubbleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageBubbleView.swift; sourceTree = "<group>"; };
 		CC0001 /* AppForClaude.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AppForClaude.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -145,6 +149,7 @@
 				BB0032 /* TerminalView.swift */,
 				BB0034 /* StatusBarView.swift */,
 				BB0035 /* SessionWindowView.swift */,
+				BB0037 /* MessageBubbleView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -188,6 +193,7 @@
 				BB0022 /* SyntaxHighlighter.swift */,
 				BB0030 /* MarkdownExporter.swift */,
 				BB0033 /* AnsiScreen.swift */,
+				BB0036 /* FilePicker.swift */,
 			);
 			path = Helpers;
 			sourceTree = "<group>";
@@ -295,6 +301,8 @@
 				AA0033 /* AnsiScreen.swift in Sources */,
 				AA0034 /* StatusBarView.swift in Sources */,
 				AA0035 /* SessionWindowView.swift in Sources */,
+				AA0036 /* FilePicker.swift in Sources */,
+				AA0037 /* MessageBubbleView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

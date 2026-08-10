@@ -49,6 +49,15 @@ fi
 
 mkdir -p "$DIST_DIR"
 
+# --- /Applications shortcut (symlink) ---
+# Point /Applications/AppForClaude.app at the freshly built bundle so
+# Launchpad/Spotlight always open the latest build.
+APPS_SYMLINK="/Applications/AppForClaude.app"
+echo "▸ Symlinking $APP_PATH → $APPS_SYMLINK"
+rm -f "$APPS_SYMLINK"
+ln -s "$APP_PATH" "$APPS_SYMLINK"
+echo "  ✓ $APPS_SYMLINK"
+
 # --- ZIP ---
 ZIP_PATH="$DIST_DIR/AppForClaude-$VERSION.zip"
 rm -f "$ZIP_PATH"

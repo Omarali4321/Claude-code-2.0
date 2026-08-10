@@ -431,10 +431,35 @@ class ContentViewModel: ObservableObject {
 
     // MARK: - Notifications
 
-    /// Send a macOS user notification (requires authorization).
+    /// Post a macOS user notification when permitted.
+    ///
+    /// Authorization is requested lazily on the first notification that would
+    /// be shown, so the system permission prompt appears at most once instead
+    /// of re-asking on every response. Once granted or denied, the status is
+    /// remembered and no further prompts appear.
     func notify(title: String, body: String) {
         let center = UNUserNotificationCenter.current()
-        center.requestAuthorization(options: [.alert]) { _, _ in }
+        center.getNotificationSettings { settings in
+            switch settings.authorizationStatus {
+            case .authorized, .provisional:
+                Self.postNotification(center: center, title: title, body: body)
+            case .notDetermined:
+                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+                    if granted {
+                        Self.postNotification(center: center, title: title, body: body)
+                    }
+                }
+            default:
+                break // denied — never prompt again
+            }
+        }
+    }
+
+    private static func postNotification(
+        center: UNUserNotificationCenter,
+        title: String,
+        body: String
+    ) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body

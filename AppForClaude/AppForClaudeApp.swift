@@ -17,6 +17,7 @@ struct AppForClaudeApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(appState)
+                .preferredColorScheme(appState.colorScheme)
                 .onAppear {
                     // Restore theme preference if set
                     if let raw = UserDefaults.standard.string(forKey: "appearance") {
@@ -45,6 +46,8 @@ struct AppForClaudeApp: App {
         WindowGroup("Session", id: "session", for: UUID.self) { $sessionId in
             if let sessionId {
                 SessionWindowView(sessionId: sessionId)
+                    .environmentObject(appState)
+                    .preferredColorScheme(appState.colorScheme)
             }
         }
         .defaultSize(width: 900, height: 650)

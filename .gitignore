@@ -1,0 +1,17 @@
+# Xcode / Swift
+DerivedData/
+build/
+dist/
+*.xcuserstate
+xcuserdata/
+*.xcscmblueprint
+
+# Logs & build artifacts
+*.log
+
+# macOS
+.DS_Store
+
+# Icon generation
+*.pyc
+__pycache__/

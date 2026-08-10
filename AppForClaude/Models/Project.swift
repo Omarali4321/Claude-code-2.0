@@ -1,0 +1,22 @@
+//
+//  Project.swift
+//  AppForClaude
+//
+//  Created on 2026-08-10.
+//
+
+import Foundation
+
+struct Project: Identifiable, Hashable, Codable {
+    let id: UUID
+    var name: String
+    var path: String
+    var createdAt: Date
+
+    init(id: UUID = UUID(), name: String, path: String, createdAt: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.path = path
+        self.createdAt = createdAt
+    }
+}

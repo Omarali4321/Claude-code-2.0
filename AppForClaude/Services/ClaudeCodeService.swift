@@ -2,38 +2,45 @@
 //  ClaudeCodeService.swift
 //  AppForClaude
 //
-//  Created on 2026-08-10.
+//  Backend transport that drives the real `claude` CLI over stdio.
+//  Conforms to `BackendTransport` so the rest of the app is decoupled
+//  from the CLI-specific details.
+//
+//  Environment (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, …) is now
+//  config-driven via `AppConfiguration` — no secrets are hardcoded.
 //
 
 import Foundation
 
-/// Service for communicating with the Claude Code CLI.
-///
-/// Drives `claude` in non-interactive print mode (`-p`) with
-/// `--output-format stream-json --verbose`, which emits newline-delimited
-/// JSON events as the assistant responds. Each app session maps to a Claude
-/// Code session, resumed with `--resume <session_id>` for conversation
-/// continuity.
-///
-/// Environment (ANTHROPIC_BASE_URL, ANTHROPIC_AUTH_TOKEN, …) is preserved
-/// from the launching process so the existing OmniRoute setup is untouched.
-class ClaudeCodeService {
+// MARK: - ClaudeCodeService
 
+/// Concrete `BackendTransport` that spawns a `claude` CLI process per
+/// message and streams NDJSON events back to the caller.
+final class ClaudeCodeService: BackendTransport {
+
+    private let configuration: AppConfiguration
     private var activeSessions: [UUID: ClaudeCodeSession] = [:]
 
-    // MARK: - Session Management
+    init(configuration: AppConfiguration = .shared) {
+        self.configuration = configuration
+    }
 
-    func startSession(projectPath: String, sessionId: UUID, resumeSessionId: String? = nil) async throws {
+    // MARK: - BackendTransport
+
+    func startSession(
+        projectPath: String,
+        sessionId: UUID,
+        resumeSessionId: String? = nil
+    ) async throws {
         if activeSessions[sessionId] == nil {
             activeSessions[sessionId] = ClaudeCodeSession(
                 projectPath: projectPath,
+                configuration: configuration,
                 resumeSessionId: resumeSessionId
             )
         }
     }
 
-    /// Returns the real Claude Code session id captured for an app session, if any.
-    /// Used to persist session continuity across app launches.
     func claudeSessionId(for sessionId: UUID) -> String? {
         activeSessions[sessionId]?.claudeSessionId
     }
@@ -41,11 +48,12 @@ class ClaudeCodeService {
     func sendMessage(
         _ message: String,
         sessionId: UUID,
-        onOutput: @escaping (String) -> Void,
-        onThinking: ((String) -> Void)? = nil,
-        onToolUse: ((ToolUse) -> Void)? = nil,
-        onTerminalOutput: ((String) -> Void)? = nil,
-        onComplete: @escaping (String?) -> Void
+        onOutput: @escaping @Sendable (String) -> Void,
+        onThinking: (@Sendable (String) -> Void)?,
+        onToolUse: (@Sendable (ToolUse) -> Void)?,
+        onTerminalOutput: (@Sendable (String) -> Void)?,
+        onUsage: (@Sendable (RunUsage) -> Void)?,
+        onComplete: @escaping @Sendable (String?) -> Void
     ) async throws {
         guard let session = activeSessions[sessionId] else {
             throw ClaudeCodeError.sessionNotFound
@@ -57,6 +65,7 @@ class ClaudeCodeService {
             onThinking: onThinking,
             onToolUse: onToolUse,
             onTerminalOutput: onTerminalOutput,
+            onUsage: onUsage,
             onComplete: onComplete
         )
     }
@@ -66,99 +75,91 @@ class ClaudeCodeService {
         activeSessions.removeValue(forKey: sessionId)
     }
 
-    /// Terminate the running Claude process for a session, if any.
     func terminateProcess(for sessionId: UUID) {
         activeSessions[sessionId]?.terminate()
     }
 }
 
-// MARK: - Claude Code Session
+// MARK: - Claude Code Session (private)
 
 private class ClaudeCodeSession {
     let projectPath: String
+    let configuration: AppConfiguration
 
-    /// The real Claude Code session id, used to resume on later messages.
     private(set) var claudeSessionId: String?
     private var currentRun: Process?
     private var isSending = false
 
-    /// Tool uses seen in the current turn, keyed by their tool_use id, so a
-    /// later `tool_result` event can update status and attach output.
+    /// Tool uses seen in the current turn, keyed by their tool_use id.
     private var pendingToolUses: [String: ToolUse] = [:]
 
-    init(projectPath: String, resumeSessionId: String? = nil) {
+    init(projectPath: String, configuration: AppConfiguration, resumeSessionId: String? = nil) {
         self.projectPath = projectPath
+        self.configuration = configuration
         self.claudeSessionId = resumeSessionId
     }
 
     func sendMessage(
         _ message: String,
-        onOutput: @escaping (String) -> Void,
-        onThinking: ((String) -> Void)?,
-        onToolUse: ((ToolUse) -> Void)?,
-        onTerminalOutput: ((String) -> Void)?,
-        onComplete: @escaping (String?) -> Void
+        onOutput: @escaping @Sendable (String) -> Void,
+        onThinking: (@Sendable (String) -> Void)?,
+        onToolUse: (@Sendable (ToolUse) -> Void)?,
+        onTerminalOutput: (@Sendable (String) -> Void)?,
+        onUsage: (@Sendable (RunUsage) -> Void)?,
+        onComplete: @escaping @Sendable (String?) -> Void
     ) throws {
-        guard !isSending else {
-            throw ClaudeCodeError.alreadySending
-        }
+        guard !isSending else { throw ClaudeCodeError.alreadySending }
         isSending = true
 
-        let claudePath = ClaudeEnvironment.findClaudeExecutable()
+        let claudePath = ClaudeEnvironment.findClaudeExecutable(
+            override: configuration.claudeBinaryPath
+        )
 
         let process = Process()
-        let inputPipe = Pipe()
+        let inputPipe  = Pipe()
         let outputPipe = Pipe()
-        let errorPipe = Pipe()
+        let errorPipe  = Pipe()
 
-        var arguments = [
+        var arguments: [String] = [
             "-p",
-            "--model", "auto",
+            "--model", configuration.model,
             "--output-format", "stream-json",
-            "--verbose"
+            "--verbose",
         ]
 
-        // Resume the existing Claude Code conversation when we have one.
         if let claudeSessionId {
             arguments += ["--resume", claudeSessionId]
         }
 
-        process.executableURL = URL(fileURLWithPath: claudePath)
-        process.arguments = arguments
+        process.executableURL     = URL(fileURLWithPath: claudePath)
+        process.arguments         = arguments
         process.currentDirectoryURL = URL(fileURLWithPath: projectPath)
-        process.environment = ClaudeEnvironment.processEnvironment()
-        process.standardInput = inputPipe
-        process.standardOutput = outputPipe
-        process.standardError = errorPipe
+        process.environment       = configuration.processEnvironment()
+        process.standardInput     = inputPipe
+        process.standardOutput    = outputPipe
+        process.standardError     = errorPipe
 
-        // Buffer for incomplete NDJSON lines arriving across reads.
+        // Buffer for incomplete NDJSON lines.
         var jsonBuffer = Data()
         let lock = NSLock()
 
         var pendingCompletion: String?
         var didEmitCompletion = false
 
-        let completeWith: (String?) -> Void = { result in
-            // Signal completion exactly once.
+        let completeWith: @Sendable (String?) -> Void = { result in
             if !didEmitCompletion {
                 didEmitCompletion = true
-                DispatchQueue.main.async {
-                    onComplete(result)
-                }
+                DispatchQueue.main.async { onComplete(result) }
             }
         }
 
         outputPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            guard !data.isEmpty else {
-                return
-            }
+            guard !data.isEmpty else { return }
 
             lock.lock()
             jsonBuffer.append(data)
 
-            // Split complete newline-delimited JSON lines from the buffer,
-            // keeping any trailing partial line for the next read.
             let endsWithNewline = jsonBuffer.last == 0x0A
             let lines = jsonBuffer.split(separator: 0x0A)
 
@@ -181,30 +182,13 @@ private class ClaudeCodeSession {
                     continue
                 }
                 self.handleEvent(json,
-                    onOutput: { chunk in
-                        // Emit text chunks immediately to the main thread.
-                        DispatchQueue.main.async {
-                            onOutput(chunk)
-                        }
-                    },
-                    onThinking: { thinking in
-                        DispatchQueue.main.async {
-                            onThinking?(thinking)
-                        }
-                    },
-                    onToolUse: { toolUse in
-                        DispatchQueue.main.async {
-                            onToolUse?(toolUse)
-                        }
-                    },
-                    onTerminalOutput: { output in
-                        DispatchQueue.main.async {
-                            onTerminalOutput?(output)
-                        }
-                    },
-                    onResult: { result in
-                        pendingCompletion = result
-                    })
+                    onOutput: { chunk in DispatchQueue.main.async { onOutput(chunk) } },
+                    onThinking: { t in DispatchQueue.main.async { onThinking?(t) } },
+                    onToolUse: { tu in DispatchQueue.main.async { onToolUse?(tu) } },
+                    onTerminalOutput: { o in DispatchQueue.main.async { onTerminalOutput?(o) } },
+                    onUsage: { u in DispatchQueue.main.async { onUsage?(u) } },
+                    onResult: { result in pendingCompletion = result }
+                )
             }
             lock.unlock()
         }
@@ -213,10 +197,7 @@ private class ClaudeCodeSession {
             let data = handle.availableData
             if let text = String(data: data, encoding: .utf8), !text.isEmpty {
                 NSLog("claude stderr: %@", text)
-                // Surface diagnostic output in the terminal panel.
-                DispatchQueue.main.async {
-                    onTerminalOutput?(text)
-                }
+                DispatchQueue.main.async { onTerminalOutput?(text) }
             }
         }
 
@@ -224,13 +205,10 @@ private class ClaudeCodeSession {
             self?.currentRun = nil
             self?.isSending = false
             outputPipe.fileHandleForReading.readabilityHandler = nil
-            errorPipe.fileHandleForReading.readabilityHandler = nil
+            errorPipe.fileHandleForReading.readabilityHandler  = nil
 
             if terminated.terminationReason == .uncaughtSignal || terminated.terminationStatus != 0 {
-                if !didEmitCompletion {
-                    let result = pendingCompletion
-                    completeWith(result)
-                }
+                if !didEmitCompletion { completeWith(pendingCompletion) }
                 return
             }
             completeWith(pendingCompletion)
@@ -245,7 +223,7 @@ private class ClaudeCodeSession {
 
         currentRun = process
 
-        // Write the prompt to stdin and close it to signal EOF.
+        // Write the prompt to stdin and close to signal EOF.
         if let data = message.data(using: .utf8) {
             try? inputPipe.fileHandleForWriting.write(contentsOf: data)
             try? inputPipe.fileHandleForWriting.write(contentsOf: Data([0x0A]))
@@ -266,35 +244,27 @@ private class ClaudeCodeSession {
         onThinking: ((String) -> Void)?,
         onToolUse: ((ToolUse) -> Void)?,
         onTerminalOutput: ((String) -> Void)?,
+        onUsage: ((RunUsage) -> Void)?,
         onResult: @escaping (String?) -> Void
     ) {
         guard let type = json["type"] as? String else { return }
 
         switch type {
         case "system":
-            // Capture the real session id for future --resume calls.
-            if claudeSessionId == nil, let sessionId = json["session_id"] as? String {
-                claudeSessionId = sessionId
+            if claudeSessionId == nil, let sid = json["session_id"] as? String {
+                claudeSessionId = sid
             }
 
         case "assistant":
             guard let message = json["message"] as? [String: Any],
-                  let content = message["content"] as? [[String: Any]] else {
-                return
-            }
-
+                  let content = message["content"] as? [[String: Any]] else { return }
             for block in content {
                 guard let blockType = block["type"] as? String else { continue }
-
                 switch blockType {
                 case "text":
-                    if let text = block["text"] as? String, !text.isEmpty {
-                        onOutput(text)
-                    }
+                    if let text = block["text"] as? String, !text.isEmpty { onOutput(text) }
                 case "thinking":
-                    if let thinking = block["thinking"] as? String, !thinking.isEmpty {
-                        onThinking?(thinking)
-                    }
+                    if let t = block["thinking"] as? String, !t.isEmpty { onThinking?(t) }
                 case "tool_use":
                     if let id = block["id"] as? String {
                         let toolUse = ToolUse(
@@ -307,18 +277,15 @@ private class ClaudeCodeSession {
                         pendingToolUses[id] = toolUse
                         onToolUse?(toolUse)
                     }
-                default:
-                    break
+                default: break
                 }
             }
 
         case "tool_result":
             guard let id = json["tool_use_id"] as? String,
-                  var toolUse = pendingToolUses[id] else {
-                return
-            }
+                  var toolUse = pendingToolUses[id] else { return }
             let isError = json["is_error"] as? Bool ?? false
-            let output = extractText(from: json["content"])
+            let output  = extractText(from: json["content"])
             toolUse.result = output
             toolUse.status = isError ? .error : .success
             pendingToolUses[id] = toolUse
@@ -328,18 +295,22 @@ private class ClaudeCodeSession {
         case "result":
             let result = json["result"] as? String
             onResult(result)
+            // Extract authoritative token usage when present.
+            if let usageDict = json["usage"] as? [String: Any],
+               let input  = usageDict["input_tokens"]  as? Int,
+               let output = usageDict["output_tokens"] as? Int {
+                onUsage?(RunUsage(inputTokens: input, outputTokens: output))
+            }
 
-        default:
-            break
+        default: break
         }
     }
 
-    // MARK: - Event Payload Helpers
+    // MARK: - Helpers
 
-    /// Convert a tool input (arbitrary JSON) to a readable string.
     private func stringify(_ value: Any?) -> String {
         guard let value else { return "" }
-        if let string = value as? String { return string }
+        if let s = value as? String { return s }
         guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]),
               let text = String(data: data, encoding: .utf8) else {
             return String(describing: value)
@@ -347,12 +318,9 @@ private class ClaudeCodeSession {
         return text
     }
 
-    /// Extract human-readable text from a tool result `content` field, which
-    /// may be a plain string or an array of typed blocks.
     private func extractText(from content: Any?) -> String {
-        if let string = content as? String { return string }
+        if let s = content as? String { return s }
         guard let blocks = content as? [[String: Any]] else { return "" }
-
         var parts: [String] = []
         for block in blocks {
             if let type = block["type"] as? String, type == "text",
@@ -369,91 +337,41 @@ private class ClaudeCodeSession {
 enum ClaudeEnvironment {
 
     /// Locate the `claude` executable, checking common install roots.
-    ///
-    /// The "claude-free" setup is NOT a separate binary — it is a shell
-    /// function that runs `claude` with OmniRoute environment variables
-    /// (ANTHROPIC_BASE_URL/ANTHROPIC_AUTH_TOKEN). Processes cannot invoke a
-    /// shell function, so we launch the real `claude` binary directly and let
-    /// `processEnvironment()` supply the same environment the function would.
-    static func findClaudeExecutable() -> String {
-        let fileManager = FileManager.default
+    static func findClaudeExecutable(override: String? = nil) -> String {
+        let fm = FileManager.default
 
-        // Respect an explicit override, then common install locations.
-        if let override = ProcessInfo.processInfo.environment["CLAUDE_BIN"],
-           fileManager.isExecutableFile(atPath: override) {
-            return override
-        }
+        if let override, fm.isExecutableFile(atPath: override) { return override }
 
-        // The real Claude Code binary (installed at ~/.local/bin/claude).
-        let claudeCandidates = [
+        let candidates = [
             "\(NSHomeDirectory())/.local/bin/claude",
             "/usr/local/bin/claude",
             "/opt/homebrew/bin/claude",
             "\(NSHomeDirectory())/bin/claude",
-            "\(NSHomeDirectory())/.claude/local/claude"
+            "\(NSHomeDirectory())/.claude/local/claude",
         ]
 
-        for candidate in claudeCandidates where fileManager.isExecutableFile(atPath: candidate) {
-            return candidate
-        }
+        for c in candidates where fm.isExecutableFile(atPath: c) { return c }
 
-        // Fall back to `which claude` using the user's PATH.
+        // Fall back to `which claude`.
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/which")
         process.arguments = ["claude"]
         process.environment = ProcessInfo.processInfo.environment
-
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = Pipe()
-
         do {
             try process.run()
             process.waitUntilExit()
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             if let path = String(data: data, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
-                !path.isEmpty {
+               !path.isEmpty {
                 return path
             }
-        } catch {
-            // Fall through to the final default.
-        }
+        } catch {}
 
         return "\(NSHomeDirectory())/.local/bin/claude"
-    }
-
-    /// Build the environment for a Claude Code process.
-    ///
-    /// Mirrors the `claude-free` shell wrapper: route through the local
-    /// OmniRoute proxy with a dummy auth token and a cleared API key so the
-    /// CLI never tries to authenticate with a real Anthropic account.
-    static func processEnvironment() -> [String: String] {
-        var environment = ProcessInfo.processInfo.environment
-
-        // Always route through the local OmniRoute proxy.
-        environment["ANTHROPIC_BASE_URL"] = "http://127.0.0.1:20128"
-        // Dummy token is what OmniRoute expects; blank API key prevents
-        // real Anthropic authentication.
-        environment["ANTHROPIC_AUTH_TOKEN"] = "dummy"
-        environment["ANTHROPIC_API_KEY"] = ""
-
-        // Home directory must be set so Claude Code can read ~/.claude.
-        if environment["HOME"] == nil {
-            environment["HOME"] = NSHomeDirectory()
-        }
-
-        // Ensure a usable PATH so the CLI can find its own tooling.
-        if let currentPath = environment["PATH"], !currentPath.isEmpty {
-            environment["PATH"] = currentPath
-        } else {
-            environment["PATH"] = "/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-        }
-
-        // Silence the unknown-model warning for `auto`.
-        environment["CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT"] = "1"
-
-        return environment
     }
 }
 
@@ -469,18 +387,12 @@ enum ClaudeCodeError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notImplemented:
-            return "This feature is not yet implemented"
-        case .sessionNotFound:
-            return "Claude Code session not found"
-        case .communicationFailed:
-            return "Failed to communicate with Claude Code CLI"
-        case .claudeNotFound:
-            return "Claude CLI executable not found"
-        case .alreadySending:
-            return "A message is already being sent"
-        case .processTerminated:
-            return "Claude Code process terminated unexpectedly"
+        case .notImplemented:        return "This feature is not yet implemented"
+        case .sessionNotFound:       return "Claude Code session not found"
+        case .communicationFailed:   return "Failed to communicate with Claude Code CLI"
+        case .claudeNotFound:        return "Claude CLI executable not found"
+        case .alreadySending:        return "A message is already being sent"
+        case .processTerminated:     return "Claude Code process terminated unexpectedly"
         }
     }
 }

@@ -17,7 +17,16 @@ struct Message: Identifiable, Codable {
     /// Absolute paths of files attached to this message.
     var attachments: [String]
 
-    init(id: UUID = UUID(), content: String, isUser: Bool, timestamp: Date = Date(), thinkingContent: String? = nil, toolUses: [ToolUse] = [], attachments: [String] = []) {
+    /// Run metadata — set on the final assistant message after completion.
+    var completionDuration: TimeInterval?
+    var inputTokens: Int?
+    var outputTokens: Int?
+
+    init(
+        id: UUID = UUID(), content: String, isUser: Bool, timestamp: Date = Date(),
+        thinkingContent: String? = nil, toolUses: [ToolUse] = [], attachments: [String] = [],
+        completionDuration: TimeInterval? = nil, inputTokens: Int? = nil, outputTokens: Int? = nil
+    ) {
         self.id = id
         self.content = content
         self.isUser = isUser
@@ -25,23 +34,30 @@ struct Message: Identifiable, Codable {
         self.thinkingContent = thinkingContent
         self.toolUses = toolUses
         self.attachments = attachments
+        self.completionDuration = completionDuration
+        self.inputTokens = inputTokens
+        self.outputTokens = outputTokens
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, content, isUser, timestamp, thinkingContent, toolUses, attachments
+        case id, content, isUser, timestamp, thinkingContent, toolUses, attachments,
+             completionDuration, inputTokens, outputTokens
     }
 
-    // Custom decoding so messages persisted before `attachments` existed
-    // still load (new field falls back to an empty array).
+    // Custom decoding so messages persisted before newer fields existed
+    // still load — each field falls back to a sensible default.
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(UUID.self, forKey: .id)
-        content = try container.decode(String.self, forKey: .content)
-        isUser = try container.decode(Bool.self, forKey: .isUser)
-        timestamp = try container.decode(Date.self, forKey: .timestamp)
-        thinkingContent = try container.decodeIfPresent(String.self, forKey: .thinkingContent)
-        toolUses = try container.decodeIfPresent([ToolUse].self, forKey: .toolUses) ?? []
-        attachments = try container.decodeIfPresent([String].self, forKey: .attachments) ?? []
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id                  = try c.decode(UUID.self, forKey: .id)
+        content             = try c.decode(String.self, forKey: .content)
+        isUser              = try c.decode(Bool.self, forKey: .isUser)
+        timestamp           = try c.decode(Date.self, forKey: .timestamp)
+        thinkingContent     = try c.decodeIfPresent(String.self, forKey: .thinkingContent)
+        toolUses            = try c.decodeIfPresent([ToolUse].self, forKey: .toolUses) ?? []
+        attachments         = try c.decodeIfPresent([String].self, forKey: .attachments) ?? []
+        completionDuration  = try c.decodeIfPresent(TimeInterval.self, forKey: .completionDuration)
+        inputTokens         = try c.decodeIfPresent(Int.self, forKey: .inputTokens)
+        outputTokens        = try c.decodeIfPresent(Int.self, forKey: .outputTokens)
     }
 }
 

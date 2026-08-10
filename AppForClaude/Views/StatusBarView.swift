@@ -11,6 +11,10 @@ import SwiftUI
 struct StatusBarView: View {
     @ObservedObject var viewModel: ContentViewModel
 
+    /// Observed directly so model / base URL changes in Settings re-render
+    /// the status bar live. Points at the shared singleton in production.
+    @ObservedObject private var configuration = AppConfiguration.shared
+
     private var currentProject: Project? {
         if case .session(let session) = viewModel.selectedSidebarItem {
             return viewModel.project(for: session)
@@ -68,13 +72,14 @@ struct StatusBarView: View {
                 .foregroundStyle(viewModel.isPTYRunning(in: session.id) ? .green : .secondary)
             }
 
-            Text("Model: auto")
+            Text("Model: \(configuration.model)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Text("OmniRoute 127.0.0.1:20128")
+            Label(configuration.baseURLDisplay, systemImage: "network")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .help(configuration.baseURLString)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)

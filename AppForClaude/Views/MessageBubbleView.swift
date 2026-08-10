@@ -75,9 +75,21 @@ struct MessageBubbleView: View {
             MessageContentView(message: message)
                 .textSelection(.enabled)
 
-            Text(message.timestamp, style: .time)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text(message.timestamp, style: .time)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+
+                // Run metadata footer: "Completed in 12.4s · 1.2k in / 568 out".
+                if let metadata = runMetadataFooter {
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    Text(metadata)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                }
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -140,6 +152,24 @@ struct MessageBubbleView: View {
     }
 
     // MARK: - Helpers
+
+    /// "Completed in 12.4s · 1.2k in / 568 out" — built from run metadata
+    /// captured when the backend finished the turn. `nil` for user messages
+    /// or replies that have no recorded completion time.
+    private var runMetadataFooter: String? {
+        guard let duration = message.completionDuration else { return nil }
+
+        var parts = ["Completed in \(String(format: "%.1f", duration))s"]
+        if let input = message.inputTokens, let output = message.outputTokens {
+            parts.append("\(Self.compactTokenCount(input)) in / \(Self.compactTokenCount(output)) out")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Formats a token count compactly: 1234 → "1.2k", 567 → "567".
+    private static func compactTokenCount(_ count: Int) -> String {
+        count >= 1000 ? String(format: "%.1fk", Double(count) / 1000.0) : "\(count)"
+    }
 
     private func copyMessageText() {
         let pasteboard = NSPasteboard.general

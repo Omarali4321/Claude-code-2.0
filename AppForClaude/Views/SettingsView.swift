@@ -15,6 +15,10 @@ struct SettingsView: View {
     @State private var claudePath: String = "Loading..."
     @State private var claudeVersion: String = "Loading..."
 
+    /// Observed so the pickers/fields reflect the shared configuration the
+    /// backend services actually use. Secrets are stored in the Keychain.
+    @ObservedObject private var configuration = AppConfiguration.shared
+
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
     }
@@ -59,14 +63,53 @@ struct SettingsView: View {
             }
 
             Section("Claude Code") {
-                LabeledContent("CLI Path", value: claudePath)
+                LabeledContent("Discovered Path", value: claudePath)
                 LabeledContent("Version", value: claudeVersion)
+
+                TextField("Binary Override (optional)", text: Binding(
+                    get: { configuration.claudeBinaryPath ?? "" },
+                    set: { configuration.claudeBinaryPath = $0.isEmpty ? nil : $0 }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .help("Leave empty to auto-discover the claude executable.")
 
                 Button("Open Config Directory") {
                     let configPath = FileManager.default.homeDirectoryForCurrentUser
                         .appendingPathComponent(".appforclaude")
                     NSWorkspace.shared.open(configPath)
                 }
+            }
+
+            Section {
+                Picker("Model", selection: $configuration.model) {
+                    Text("Auto (recommended)").tag("auto")
+                    Text("Sonnet").tag("sonnet")
+                    Text("Opus").tag("opus")
+                    Text("Haiku").tag("haiku")
+                }
+                .help("Sent as `--model` to Claude Code. Defaults to `auto`.")
+
+                TextField("Base URL", text: $configuration.baseURLString)
+                    .textFieldStyle(.roundedBorder)
+                    .help("API endpoint used for ANTHROPIC_BASE_URL (e.g. your OmniRoute proxy).")
+
+                SecureField("Auth Token", text: Binding(
+                    get: { configuration.authToken },
+                    set: { configuration.authToken = $0 }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .help("ANTHROPIC_AUTH_TOKEN. OmniRoute expects \"dummy\" when no real key is used.")
+
+                SecureField("API Key", text: Binding(
+                    get: { configuration.apiKey },
+                    set: { configuration.apiKey = $0 }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .help("ANTHROPIC_API_KEY. Leave empty unless calling Anthropic directly.")
+            } header: {
+                Text("OmniRoute / Claude API")
+            } footer: {
+                Text("Secrets are stored in the macOS Keychain, never in source code or UserDefaults.")
             }
 
             Section("About") {
@@ -101,7 +144,9 @@ struct SettingsView: View {
     private func loadClaudeInfo() {
         // Find claude executable
         DispatchQueue.global(qos: .userInitiated).async {
-            let execPath = ClaudeEnvironment.findClaudeExecutable()
+            let execPath = ClaudeEnvironment.findClaudeExecutable(
+                override: configuration.claudeBinaryPath
+            )
 
             // Get version by running `claude --version`
             let process = Process()

@@ -45,15 +45,27 @@ class ContentViewModel: ObservableObject {
     /// Active PTY sessions, keyed by app session UUID.
     private var ptySessions: [UUID: PTYService] = [:]
 
+    // MARK: Services (injectable for testing)
+
+    let configuration: AppConfiguration
+    private let client: ClaudeClient
+    private let contextProcessor: ContextProcessor
     private let projectService: ProjectService
     private let sessionService: SessionService
-    private let claudeCodeService = ClaudeCodeService()
-    private let persistenceService = PersistenceService()
+    private let persistenceService: PersistenceService
 
-    init() {
-        // Initialize services with persistence
-        projectService = ProjectService(persistenceService: persistenceService)
-        sessionService = SessionService(persistenceService: persistenceService)
+    init(
+        configuration: AppConfiguration = .shared,
+        client: ClaudeClient? = nil,
+        contextProcessor: ContextProcessor = DefaultContextProcessor()
+    ) {
+        let persistence = PersistenceService()
+        self.configuration = configuration
+        self.client = client ?? ClaudeCodeClient()
+        self.contextProcessor = contextProcessor
+        self.persistenceService = persistence
+        self.projectService = ProjectService(persistenceService: persistence)
+        self.sessionService = SessionService(persistenceService: persistence)
 
         loadProjects()
         loadSessions()
@@ -125,9 +137,10 @@ class ContentViewModel: ObservableObject {
         // Start Claude Code session in background
         Task {
             do {
-                try await claudeCodeService.startSession(
+                try await self.client.startSession(
                     projectPath: project.path,
-                    sessionId: session.id
+                    sessionId: session.id,
+                    resumeSessionId: nil
                 )
             } catch {
                 print("Failed to start Claude Code session: \(error)")
@@ -221,11 +234,6 @@ class ContentViewModel: ObservableObject {
     }
 
     func sendMessage(_ content: String, attachments: [URL] = [], in session: Session) {
-        // Build the actual prompt: embed attached file contents as fenced code
-        // blocks so Claude can read them. Large/unreadable files become a
-        // path-only reference.
-        let prompt = Self.buildPrompt(content: content, attachments: attachments)
-
         let userMessage = Message(
             content: content,
             isUser: true,
@@ -254,18 +262,17 @@ class ContentViewModel: ObservableObject {
                 streamingMessagesBySession[session.id] = assistantMessage
                 objectWillChange.send()
 
-                // Ensure the Claude Code session is active, resuming the
-                // persisted session id when this conversation was continued
-                // from a previous app launch.
-                let projectPath = self.project(for: session)?.path ?? ""
-                try await claudeCodeService.startSession(
-                    projectPath: projectPath,
-                    sessionId: session.id,
-                    resumeSessionId: session.claudeSessionId
-                )
+                // Measure turn duration for run metadata ("Completed in 12.4s").
+                let startDate = Date()
 
-                // Send message and collect streaming response
-                try await claudeCodeService.sendMessage(prompt, sessionId: session.id,
+                // Send message and collect streaming response. The client owns
+                // prompt assembly (attachment embedding) and session start/resume.
+                let projectPath = self.project(for: session)?.path ?? ""
+                try await client.send(
+                    content,
+                    attachments: attachments,
+                    projectPath: projectPath,
+                    session: session,
                     onOutput: { [weak self] output in
                         guard let self = self else { return }
 
@@ -306,6 +313,18 @@ class ContentViewModel: ObservableObject {
                         // Feed tool output / diagnostics through the ANSI screen.
                         self.processTerminalText(output + "\n", for: session.id)
                     },
+                    onUsage: { [weak self] usage in
+                        guard let self = self else { return }
+
+                        // Authoritative token usage from the result event, when
+                        // the backend reports it. Stored on the streaming message
+                        // so it lands in the final assistant message.
+                        if var message = self.streamingMessagesBySession[session.id] {
+                            message.inputTokens = usage.inputTokens
+                            message.outputTokens = usage.outputTokens
+                            self.streamingMessagesBySession[session.id] = message
+                        }
+                    },
                     onComplete: { [weak self] result in
                         guard let self = self else { return }
 
@@ -318,15 +337,25 @@ class ContentViewModel: ObservableObject {
 
                         // Persist the real Claude Code session id for --resume
                         // on future app launches.
-                        if let claudeSessionId = self.claudeCodeService.claudeSessionId(for: session.id),
+                        if let claudeSessionId = self.client.claudeSessionId(for: session.id),
                            claudeSessionId != session.claudeSessionId {
                             var updatedSession = session
                             updatedSession.claudeSessionId = claudeSessionId
                             self.updateSession(updatedSession)
                         }
 
-                        // Move streaming message to permanent messages
-                        if let finalMessage = self.streamingMessagesBySession[session.id] {
+                        // Move streaming message to permanent messages.
+                        if var finalMessage = self.streamingMessagesBySession[session.id] {
+                            // Run metadata: elapsed time plus authoritative token
+                            // usage (falling back to the context processor's
+                            // heuristic when the backend didn't report usage).
+                            finalMessage.completionDuration = Date().timeIntervalSince(startDate)
+                            if finalMessage.inputTokens == nil {
+                                let usage = self.contextProcessor.usage(for: self.messages(for: session))
+                                finalMessage.inputTokens = usage.inputTokens
+                                finalMessage.outputTokens = usage.outputTokens
+                            }
+
                             var messages = self.messagesBySession[session.id] ?? []
                             messages.append(finalMessage)
                             self.messagesBySession[session.id] = messages
@@ -350,59 +379,6 @@ class ContentViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Prompt Building
-
-    /// Builds the prompt sent to Claude Code. Attached files whose contents fit
-    /// the embed budget are inlined as fenced code blocks; anything else is
-    /// included as a path-only reference so Claude still knows the file exists.
-    static func buildPrompt(content: String, attachments: [URL]) -> String {
-        guard !attachments.isEmpty else { return content }
-
-        var sections: [String] = []
-        for url in attachments {
-            if let text = FilePicker.contents(for: url) {
-                let language = Self.languageHint(for: url)
-                sections.append("""
-                [Attached file: \(url.path)]
-                ```\(language)
-                \(text)
-                ```
-                """)
-            } else {
-                sections.append("[Attached file: \(url.path)] (content not embedded — too large or not readable text)")
-            }
-        }
-        sections.append(content)
-        return sections.joined(separator: "\n\n")
-    }
-
-    /// Maps a file extension to a fence language for embedded attachments.
-    static func languageHint(for url: URL) -> String {
-        switch url.pathExtension.lowercased() {
-        case "swift": return "swift"
-        case "py": return "python"
-        case "js", "mjs", "cjs": return "javascript"
-        case "ts": return "typescript"
-        case "jsx": return "jsx"
-        case "tsx": return "tsx"
-        case "json": return "json"
-        case "yml", "yaml": return "yaml"
-        case "md", "markdown": return "markdown"
-        case "sh", "bash", "zsh": return "bash"
-        case "html": return "html"
-        case "css": return "css"
-        case "sql": return "sql"
-        case "go": return "go"
-        case "rs": return "rust"
-        case "rb": return "ruby"
-        case "java": return "java"
-        case "c", "h": return "c"
-        case "cpp", "cc", "hpp": return "cpp"
-        case "txt", "text": return "text"
-        default: return ""
-        }
-    }
-
     // MARK: - Persistence Helpers
 
     func saveMessages(for session: Session) {
@@ -418,7 +394,7 @@ class ContentViewModel: ObservableObject {
     func stopClaudeGeneration(for session: Session) {
         streamingMessagesBySession.removeValue(forKey: session.id)
         objectWillChange.send()
-        Task { try? await claudeCodeService.stopSession(sessionId: session.id) }
+        Task { await client.stop(sessionId: session.id) }
     }
 
     // MARK: - Status Bar

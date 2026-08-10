@@ -44,6 +44,10 @@
 		AA0035 /* SessionWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0035 /* SessionWindowView.swift */; };
 		AA0036 /* FilePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0036 /* FilePicker.swift */; };
 		AA0037 /* MessageBubbleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0037 /* MessageBubbleView.swift */; };
+		AA0038 /* AppConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0038 /* AppConfiguration.swift */; };
+		AA0039 /* BackendTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0039 /* BackendTransport.swift */; };
+		AA0040 /* ContextProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0040 /* ContextProcessor.swift */; };
+		AA0041 /* ClaudeCodeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0041 /* ClaudeCodeClient.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -84,6 +88,10 @@
 		BB0035 /* SessionWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionWindowView.swift; sourceTree = "<group>"; };
 		BB0036 /* FilePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilePicker.swift; sourceTree = "<group>"; };
 		BB0037 /* MessageBubbleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageBubbleView.swift; sourceTree = "<group>"; };
+		BB0038 /* AppConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfiguration.swift; sourceTree = "<group>"; };
+		BB0039 /* BackendTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendTransport.swift; sourceTree = "<group>"; };
+		BB0040 /* ContextProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextProcessor.swift; sourceTree = "<group>"; };
+		BB0041 /* ClaudeCodeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodeClient.swift; sourceTree = "<group>"; };
 		CC0001 /* AppForClaude.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AppForClaude.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -177,6 +185,10 @@
 			isa = PBXGroup;
 			children = (
 				BB0015 /* ClaudeCodeService.swift */,
+				BB0038 /* AppConfiguration.swift */,
+				BB0039 /* BackendTransport.swift */,
+				BB0040 /* ContextProcessor.swift */,
+				BB0041 /* ClaudeCodeClient.swift */,
 				BB0016 /* ProjectService.swift */,
 				BB0017 /* SessionService.swift */,
 				BB0019 /* PersistenceService.swift */,
@@ -282,6 +294,10 @@
 				AA0013 /* Message.swift in Sources */,
 				AA0014 /* SidebarItem.swift in Sources */,
 				AA0015 /* ClaudeCodeService.swift in Sources */,
+				AA0038 /* AppConfiguration.swift in Sources */,
+				AA0039 /* BackendTransport.swift in Sources */,
+				AA0040 /* ContextProcessor.swift in Sources */,
+				AA0041 /* ClaudeCodeClient.swift in Sources */,
 				AA0016 /* ProjectService.swift in Sources */,
 				AA0017 /* SessionService.swift in Sources */,
 				AA0019 /* PersistenceService.swift in Sources */,

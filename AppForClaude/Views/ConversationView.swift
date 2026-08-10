@@ -16,7 +16,7 @@ struct ConversationView: View {
     @State private var showRenameSheet = false
     @State private var showDeleteConfirmation = false
     @State private var newSessionName = ""
-    @AppStorage("terminalVisible") private var terminalVisibleDefault = true
+    @AppStorage("terminalVisible") private var terminalVisibleDefault = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -140,6 +140,8 @@ struct ConversationView: View {
                     scrollToBottom(proxy)
                 }
                 .accessibilityLabel("Conversation")
+                .scrollContentBackground(.hidden)
+                .background(Color(nsColor: .controlBackgroundColor))
             }
 
             Divider()

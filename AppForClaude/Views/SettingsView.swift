@@ -10,7 +10,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @AppStorage("appearance") private var appearance = "system"
-    @AppStorage("terminalVisible") private var terminalVisible = true
+    @AppStorage("terminalVisible") private var terminalVisible = false
     @AppStorage("defaultProjectDirectory") private var defaultProjectDirectory = ""
     @State private var claudePath: String = "Loading..."
     @State private var claudeVersion: String = "Loading..."

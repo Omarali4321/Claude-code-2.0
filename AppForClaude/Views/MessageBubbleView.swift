@@ -82,13 +82,14 @@ struct MessageBubbleView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(nsColor: .quaternarySystemFill))
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(nsColor: .textBackgroundColor))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.secondary.opacity(0.12), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(Color.secondary.opacity(0.15), lineWidth: 0.5)
         )
+        .shadow(color: .black.opacity(0.06), radius: 4, y: 1)
         .frame(maxWidth: 560, alignment: .leading)
     }
 
@@ -110,7 +111,7 @@ struct MessageBubbleView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(Color.blue)
             )
             .shadow(color: .black.opacity(0.12), radius: 5, y: 2)

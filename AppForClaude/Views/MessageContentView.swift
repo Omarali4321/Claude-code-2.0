@@ -32,6 +32,7 @@ struct MessageContentView: View {
                         switch segment {
                         case .text(let text):
                             Text(renderedMarkdown(text))
+                                .lineSpacing(2)
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         case .code(let language, let code):
@@ -45,7 +46,16 @@ struct MessageContentView: View {
 
     /// Renders inline markdown formatting (bold, italic, inline code, links)
     /// via AttributedString, falling back to plain text on malformed input.
+    ///
+    /// Uses `.inlineOnlyPreservingWhitespace` so the blank lines Claude emits
+    /// between paragraphs survive instead of being collapsed into a single
+    /// blob. Vertical breathing room is added at the `Text` layer via
+    /// `.lineSpacing` (see `body`), which avoids `NSParagraphStyle`'s
+    /// `Sendable` pitfalls entirely.
     private func renderedMarkdown(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text)) ?? AttributedString(text)
+        (try? AttributedString(
+            markdown: text,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(text)
     }
 }

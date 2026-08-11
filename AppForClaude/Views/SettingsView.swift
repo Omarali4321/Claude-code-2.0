@@ -116,6 +116,37 @@ struct SettingsView: View {
                 LabeledContent("Version", value: appVersion)
                 LabeledContent("Build", value: appBuild)
             }
+
+            // MARK: Permissions ──────────────────────────────────────────────
+
+            Section {
+                Picker("Permission Mode", selection: $configuration.permissionMode) {
+                    Text("Auto (recommended)").tag("auto")
+                    Text("Accept Edits").tag("acceptEdits")
+                    Text("Plan").tag("plan")
+                    Text("Manual").tag("manual")
+                    Text("Don't Ask").tag("dontAsk")
+                    Text("Bypass All").tag("bypassPermissions")
+                }
+                .help("Sent as --permission-mode to Claude Code CLI.")
+
+                TextField("Allowed Tools", text: $configuration.allowedTools)
+                    .textFieldStyle(.roundedBorder)
+                    .help("Comma-separated tools to auto-approve (e.g. Read,Edit,Bash(git status:*))")
+
+                TextField("Disallowed Tools", text: $configuration.disallowedTools)
+                    .textFieldStyle(.roundedBorder)
+                    .help("Comma-separated tools to block (e.g. Edit,Write). Overrides allowedTools.")
+            } header: {
+                Text("Permissions")
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("**Auto** lets Claude auto-approve low-risk reads and deny writes; **Accept Edits** also auto-approves file edits; **Bypass All** disables every permission gate.")
+                    Text("Allowed / disallowed tool lists support `Bash(pattern:*)` patterns (e.g. `Bash(git *)`).")
+                        .foregroundStyle(configuration.permissionMode == "bypassPermissions" ? .red : .secondary)
+                }
+                .font(.caption)
+            }
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")

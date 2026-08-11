@@ -127,6 +127,9 @@ private class ClaudeCodeSession {
             "--verbose",
         ]
 
+        // Append permission flags (mode, allowedTools, disallowedTools).
+        arguments += configuration.permissionArgs
+
         if let claudeSessionId {
             arguments += ["--resume", claudeSessionId]
         }
@@ -291,6 +294,26 @@ private class ClaudeCodeSession {
             pendingToolUses[id] = toolUse
             onToolUse?(toolUse)
             onTerminalOutput?(output)
+
+        case "user":
+            // Some CLI versions emit tool results inside user-type events
+            // as content blocks with type "tool_result".  Extract and
+            // process each one so denied tools are surfaced correctly.
+            guard let message = json["message"] as? [String: Any],
+                  let content = message["content"] as? [[String: Any]] else { return }
+            for block in content {
+                guard let blockType = block["type"] as? String,
+                      blockType == "tool_result",
+                      let id = block["tool_use_id"] as? String,
+                      var toolUse = pendingToolUses[id] else { continue }
+                let isError = block["is_error"] as? Bool ?? false
+                let output  = extractText(from: block["content"])
+                toolUse.result = output
+                toolUse.status = isError ? .error : .success
+                pendingToolUses[id] = toolUse
+                onToolUse?(toolUse)
+                onTerminalOutput?(output)
+            }
 
         case "result":
             let result = json["result"] as? String

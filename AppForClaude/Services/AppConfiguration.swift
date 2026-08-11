@@ -37,6 +37,27 @@ final class AppConfiguration: ObservableObject {
         didSet { UserDefaults.standard.set(claudeBinaryPath, forKey: Keys.binary) }
     }
 
+    // MARK: Permissions (UserDefaults-backed)
+
+    /// `--permission-mode` value.  Choices: "auto", "acceptEdits", "manual",
+    /// "plan", "dontAsk", "bypassPermissions".  Default "auto" lets the CLI
+    /// auto-approve low-risk tools and auto-deny the rest.
+    @Published var permissionMode: String {
+        didSet { UserDefaults.standard.set(permissionMode, forKey: Keys.permissionMode) }
+    }
+
+    /// Comma-separated list of tools to pre-approve via `--allowedTools`
+    /// (e.g. "Read,Edit,Bash(git status:*)").  Empty = none.
+    @Published var allowedTools: String {
+        didSet { UserDefaults.standard.set(allowedTools, forKey: Keys.allowedTools) }
+    }
+
+    /// Comma-separated list of tools to block via `--disallowedTools`.
+    /// Overrides `allowedTools` when the same tool appears in both.
+    @Published var disallowedTools: String {
+        didSet { UserDefaults.standard.set(disallowedTools, forKey: Keys.disallowedTools) }
+    }
+
     // MARK: Secrets (Keychain-backed, not published to avoid leaking) ───────
 
     /// Authorization token forwarded to `ANTHROPIC_AUTH_TOKEN`.  The default
@@ -60,6 +81,9 @@ final class AppConfiguration: ObservableObject {
         baseURLString = d.string(forKey: Keys.baseURL) ?? "http://127.0.0.1:20128"
         model = d.string(forKey: Keys.model) ?? "auto"
         claudeBinaryPath = d.string(forKey: Keys.binary)
+        permissionMode = d.string(forKey: Keys.permissionMode) ?? "auto"
+        allowedTools = d.string(forKey: Keys.allowedTools) ?? ""
+        disallowedTools = d.string(forKey: Keys.disallowedTools) ?? ""
     }
 
     // MARK: Helpers ───────────────────────────────────────────────────────────
@@ -72,6 +96,9 @@ final class AppConfiguration: ObservableObject {
         static let binary    = "claudeBinaryPath"
         static let authToken = "anthropicAuthToken"
         static let apiKey    = "anthropicAPIKey"
+        static let permissionMode    = "claudePermissionMode"
+        static let allowedTools      = "claudeAllowedTools"
+        static let disallowedTools   = "claudeDisallowedTools"
     }
 
     /// Build the process environment for a Claude Code CLI invocation.
@@ -104,6 +131,20 @@ final class AppConfiguration: ObservableObject {
         let host = url.host ?? ""
         let port = url.port.map { ":\($0)" } ?? ""
         return "\(host)\(port)"
+    }
+
+    // MARK: CLI argument helpers
+
+    /// Extra arguments for the `claude` CLI reflecting the permission
+    /// configuration.  Uses `=` syntax to avoid greedy nargs consuming
+    /// the prompt when followed by positional arguments.
+    var permissionArgs: [String] {
+        var args: [String] = ["--permission-mode=\(permissionMode)"]
+        let allowed  = allowedTools.trimmingCharacters(in: .whitespaces)
+        let disallowed = disallowedTools.trimmingCharacters(in: .whitespaces)
+        if !allowed.isEmpty    { args.append("--allowedTools=\(allowed)") }
+        if !disallowed.isEmpty { args.append("--disallowedTools=\(disallowed)") }
+        return args
     }
 }
 

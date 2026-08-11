@@ -11,6 +11,7 @@ struct ContentView: View {
     @StateObject private var viewModel = ContentViewModel()
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var showClearConfirmation = false
+    @State private var showCommandPalette = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -44,6 +45,17 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .clearConversation)) { _ in
             showClearConfirmation = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .toggleCommandPalette)) { _ in
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+                showCommandPalette.toggle()
+            }
+        }
+        .overlay {
+            if showCommandPalette {
+                CommandPaletteView(viewModel: viewModel, isPresented: $showCommandPalette)
+                    .zIndex(100)
+            }
         }
         .confirmationDialog("Clear Conversation", isPresented: $showClearConfirmation) {
             Button("Clear", role: .destructive) {

@@ -234,6 +234,12 @@ class ContentViewModel: ObservableObject {
     }
 
     func sendMessage(_ content: String, attachments: [URL] = [], in session: Session) {
+        // Client-side slash commands (e.g. /rename, /model) are handled locally
+        // and never round-trip through the CLI.
+        if content.hasPrefix("/"), handleSlashCommand(content, in: session) {
+            return
+        }
+
         let userMessage = Message(
             content: content,
             isUser: true,
@@ -378,6 +384,91 @@ class ContentViewModel: ObservableObject {
             }
         }
     }
+
+    // MARK: - Client-side slash commands
+
+    /// Handle a leading-`/` message locally instead of sending it to the CLI.
+    /// Returns `true` when the command was handled; `false` lets the message
+    /// fall through to Claude Code as a normal prompt (used for commands the
+    /// CLI understands better, or that aren't app commands).
+    @discardableResult
+    private func handleSlashCommand(_ content: String, in session: Session) -> Bool {
+        let parts = content.split(separator: " ", maxSplits: 1).map(String.init)
+        guard let command = parts.first?.lowercased() else { return false }
+
+        switch command {
+        case "/clear":
+            NotificationCenter.default.post(name: .clearConversation, object: nil)
+            return true
+
+        case "/rename":
+            let newName = (parts.count > 1 ? parts[1] : "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !newName.isEmpty else {
+                postLocalFeedback("Usage: `/rename <new name>`", in: session)
+                return true
+            }
+            var updated = session
+            updated.name = newName
+            updateSession(updated)
+            postLocalFeedback("Session renamed to “\(newName)”", in: session)
+            return true
+
+        case "/model":
+            let model = (parts.count > 1 ? parts[1] : "")
+                .lowercased()
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !model.isEmpty else {
+                postLocalFeedback(
+                    "Current model: `\(configuration.model)`. Usage: `/model <auto|sonnet|opus|haiku>`",
+                    in: session
+                )
+                return true
+            }
+            configuration.model = model
+            postLocalFeedback("Model set to `\(model)`", in: session)
+            return true
+
+        case "/usage":
+            let messages = messagesBySession[session.id] ?? []
+            let input = messages.reduce(0) { $0 + ($1.inputTokens ?? 0) }
+            let output = messages.reduce(0) { $0 + ($1.outputTokens ?? 0) }
+            postLocalFeedback(
+                "This conversation: \(input) input · \(output) output tokens (visible messages only).",
+                in: session
+            )
+            return true
+
+        case "/help":
+            postLocalFeedback(Self.slashHelpText, in: session)
+            return true
+
+        default:
+            return false
+        }
+    }
+
+    /// Append a local assistant-style note (used for slash-command feedback)
+    /// and persist it with the rest of the conversation.
+    private func postLocalFeedback(_ text: String, in session: Session) {
+        var messages = messagesBySession[session.id] ?? []
+        messages.append(Message(content: text, isUser: false, timestamp: Date()))
+        messagesBySession[session.id] = messages
+        saveMessages(for: session)
+        objectWillChange.send()
+    }
+
+    private static let slashHelpText = """
+    **Client-side commands** (handled by the app, not sent to Claude):
+
+    `/rename <name>` — rename the current session
+    `/model <name>` — switch model (auto, sonnet, opus, haiku)
+    `/usage` — show token usage for this conversation
+    `/clear` — clear this conversation
+    `/help` — show this list
+
+    Any other command or message is sent to Claude Code as a normal prompt.
+    """
 
     // MARK: - Persistence Helpers
 

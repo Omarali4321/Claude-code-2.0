@@ -1,6 +1,7 @@
 # Xcode / Swift
 DerivedData/
 build/
+build-debug/
 dist/
 *.xcuserstate
 xcuserdata/

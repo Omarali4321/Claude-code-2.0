@@ -29,6 +29,13 @@ struct AppCommands: Commands {
 
         // View menu
         CommandMenu("View") {
+            Button("Command Palette") {
+                NotificationCenter.default.post(name: .toggleCommandPalette, object: nil)
+            }
+            .keyboardShortcut("k", modifiers: .command)
+
+            Divider()
+
             Button("Toggle Terminal") {
                 NotificationCenter.default.post(name: .toggleTerminal, object: nil)
             }
@@ -52,7 +59,7 @@ struct AppCommands: Commands {
             Button("Clear Conversation") {
                 NotificationCenter.default.post(name: .clearConversation, object: nil)
             }
-            .keyboardShortcut("k", modifiers: .command)
+            .keyboardShortcut("k", modifiers: [.command, .shift])
 
             Divider()
 
@@ -88,4 +95,5 @@ extension Notification.Name {
     static let previousSession = Notification.Name("previousSession")
     static let nextSession = Notification.Name("nextSession")
     static let gitRefreshRequested = Notification.Name("gitRefreshRequested")
+    static let toggleCommandPalette = Notification.Name("toggleCommandPalette")
 }

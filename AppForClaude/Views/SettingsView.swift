@@ -14,10 +14,14 @@ struct SettingsView: View {
     @AppStorage("defaultProjectDirectory") private var defaultProjectDirectory = ""
     @State private var claudePath: String = "Loading..."
     @State private var claudeVersion: String = "Loading..."
+    @State private var mcpServers: [MCPServer] = []
+    @State private var showAddMCPServer = false
+    @State private var editingMCPServer: MCPServer?
 
     /// Observed so the pickers/fields reflect the shared configuration the
     /// backend services actually use. Secrets are stored in the Keychain.
     @ObservedObject private var configuration = AppConfiguration.shared
+    private let mcpService = MCPSettingsService.shared
 
     private var appVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
@@ -77,6 +81,54 @@ struct SettingsView: View {
                     let configPath = FileManager.default.homeDirectoryForCurrentUser
                         .appendingPathComponent(".appforclaude")
                     NSWorkspace.shared.open(configPath)
+                }
+            }
+
+            Section {
+                if mcpServers.isEmpty {
+                    Text("No MCP servers configured. Add one to expose its tools to Claude Code.")
+                        .foregroundStyle(.secondary)
+                }
+
+                ForEach(mcpServers) { server in
+                    HStack(spacing: 8) {
+                        Button(server.name) { editingMCPServer = server }
+                            .buttonStyle(.plain)
+                        Spacer()
+                        Text(server.summary)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button {
+                            removeMCPServer(server)
+                        } label: {
+                            Image(systemName: "minus.circle")
+                                .foregroundStyle(.red)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Remove \(server.name)")
+                    }
+                }
+
+                Button {
+                    showAddMCPServer = true
+                } label: {
+                    Label("Add MCP Server", systemImage: "plus.circle")
+                }
+            } header: {
+                Text("MCP Servers")
+            } footer: {
+                Text("MCP servers are started by Claude Code and their tools become available to every session. Stored in ~/.claude/settings.json.")
+            }
+            .sheet(isPresented: $showAddMCPServer) {
+                MCPConfigSheetView { server in
+                    addMCPServer(server)
+                }
+            }
+            .sheet(item: $editingMCPServer) { server in
+                MCPConfigSheetView(existing: server) { updated in
+                    updateMCPServer(updated)
                 }
             }
 
@@ -153,6 +205,43 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             loadClaudeInfo()
+            reloadMCPServers()
+        }
+    }
+
+    // MARK: - MCP Servers
+
+    private func reloadMCPServers() {
+        mcpServers = mcpService.loadServers()
+    }
+
+    private func addMCPServer(_ server: MCPServer) {
+        guard !mcpServers.contains(where: { $0.name == server.name }) else {
+            // Names are unique keys in settings.json — refuse duplicates.
+            return
+        }
+        mcpServers.append(server)
+        persistMCPServers()
+    }
+
+    private func updateMCPServer(_ updated: MCPServer) {
+        guard let index = mcpServers.firstIndex(where: { $0.name == updated.name }) else {
+            return
+        }
+        mcpServers[index] = updated
+        persistMCPServers()
+    }
+
+    private func removeMCPServer(_ server: MCPServer) {
+        mcpServers.removeAll { $0.name == server.name }
+        persistMCPServers()
+    }
+
+    private func persistMCPServers() {
+        do {
+            try mcpService.save(servers: mcpServers)
+        } catch {
+            NSLog("Failed to save MCP servers: \(error.localizedDescription)")
         }
     }
 

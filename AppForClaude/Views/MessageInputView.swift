@@ -10,6 +10,9 @@ import SwiftUI
 struct MessageInputView: View {
     @Binding var messageText: String
     let onSend: (String, [URL]) -> Void
+    /// Externally-provided files (e.g. from the file browser inspector).
+    /// Merged into local `attachments` when non-empty, then cleared.
+    @Binding var pendingAttachments: [URL]
 
     @State private var attachments: [URL] = []
     @FocusState private var isInputFocused: Bool
@@ -94,6 +97,13 @@ struct MessageInputView: View {
         }
         .onAppear {
             isInputFocused = true
+        }
+        .onChange(of: pendingAttachments) {
+            guard !pendingAttachments.isEmpty else { return }
+            for url in pendingAttachments where !attachments.contains(url) {
+                attachments.append(url)
+            }
+            pendingAttachments = []
         }
     }
 

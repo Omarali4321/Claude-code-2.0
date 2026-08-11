@@ -48,6 +48,10 @@
 		AA0039 /* BackendTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0039 /* BackendTransport.swift */; };
 		AA0040 /* ContextProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0040 /* ContextProcessor.swift */; };
 		AA0041 /* ClaudeCodeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0041 /* ClaudeCodeClient.swift */; };
+		AA0042 /* FileNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0042 /* FileNode.swift */; };
+		AA0043 /* FileBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0043 /* FileBrowserView.swift */; };
+		AA0044 /* ContextInspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0044 /* ContextInspectorView.swift */; };
+		AA0045 /* InspectorContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0045 /* InspectorContainerView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -92,6 +96,10 @@
 		BB0039 /* BackendTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendTransport.swift; sourceTree = "<group>"; };
 		BB0040 /* ContextProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextProcessor.swift; sourceTree = "<group>"; };
 		BB0041 /* ClaudeCodeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodeClient.swift; sourceTree = "<group>"; };
+		BB0042 /* FileNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileNode.swift; sourceTree = "<group>"; };
+		BB0043 /* FileBrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileBrowserView.swift; sourceTree = "<group>"; };
+		BB0044 /* ContextInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextInspectorView.swift; sourceTree = "<group>"; };
+		BB0045 /* InspectorContainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorContainerView.swift; sourceTree = "<group>"; };
 		CC0001 /* AppForClaude.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AppForClaude.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -158,6 +166,9 @@
 				BB0034 /* StatusBarView.swift */,
 				BB0035 /* SessionWindowView.swift */,
 				BB0037 /* MessageBubbleView.swift */,
+				BB0043 /* FileBrowserView.swift */,
+				BB0044 /* ContextInspectorView.swift */,
+				BB0045 /* InspectorContainerView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -177,6 +188,7 @@
 				BB0012 /* Session.swift */,
 				BB0013 /* Message.swift */,
 				BB0014 /* SidebarItem.swift */,
+				BB0042 /* FileNode.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -298,6 +310,10 @@
 				AA0039 /* BackendTransport.swift in Sources */,
 				AA0040 /* ContextProcessor.swift in Sources */,
 				AA0041 /* ClaudeCodeClient.swift in Sources */,
+				AA0042 /* FileNode.swift in Sources */,
+				AA0043 /* FileBrowserView.swift in Sources */,
+				AA0044 /* ContextInspectorView.swift in Sources */,
+				AA0045 /* InspectorContainerView.swift in Sources */,
 				AA0016 /* ProjectService.swift in Sources */,
 				AA0017 /* SessionService.swift in Sources */,
 				AA0019 /* PersistenceService.swift in Sources */,

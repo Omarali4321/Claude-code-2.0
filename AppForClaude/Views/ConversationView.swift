@@ -12,6 +12,8 @@ struct ConversationView: View {
     @ObservedObject var viewModel: ContentViewModel
     @State private var messageText = ""
     @State private var showTerminal = false
+    @State private var showInspector = false
+    @State private var pendingAttachments: [URL] = []
     @FocusState private var isInputFocused: Bool
     @State private var showRenameSheet = false
     @State private var showDeleteConfirmation = false
@@ -77,6 +79,14 @@ struct ConversationView: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Export conversation to Markdown")
+
+                Button(action: { withAnimation { showInspector.toggle() } }) {
+                    Label("Inspector", systemImage: "sidebar.right")
+                        .labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless)
+                .help("Toggle inspector panel")
+                .tint(showInspector ? .blue : .secondary)
 
                 Button(action: { showTerminal.toggle() }) {
                     Label("Terminal", systemImage: "terminal")
@@ -169,9 +179,21 @@ struct ConversationView: View {
                 messageText: $messageText,
                 onSend: { text, attachments in
                     viewModel.sendMessage(text, attachments: attachments, in: session)
-                }
+                },
+                pendingAttachments: $pendingAttachments
             )
             .focused($isInputFocused)
+        }
+        .inspector(isPresented: $showInspector) {
+            InspectorContainerView(
+                session: session,
+                viewModel: viewModel,
+                onAttachFile: { url in
+                    pendingAttachments.append(url)
+                    isInputFocused = true
+                }
+            )
+            .inspectorColumnWidth(min: 220, ideal: 260, max: 340)
         }
         .onReceive(NotificationCenter.default.publisher(for: .toggleTerminal)) { _ in
             withAnimation {

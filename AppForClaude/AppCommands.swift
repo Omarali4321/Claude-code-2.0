@@ -38,6 +38,13 @@ struct AppCommands: Commands {
                 NotificationCenter.default.post(name: .toggleSidebar, object: nil)
             }
             .keyboardShortcut("s", modifiers: [.command, .option])
+
+            Divider()
+
+            Button("Refresh Git Status") {
+                NotificationCenter.default.post(name: .gitRefreshRequested, object: nil)
+            }
+            .keyboardShortcut("r", modifiers: [.command, .option])
         }
 
         // Session menu
@@ -80,4 +87,5 @@ extension Notification.Name {
     static let focusInput = Notification.Name("focusInput")
     static let previousSession = Notification.Name("previousSession")
     static let nextSession = Notification.Name("nextSession")
+    static let gitRefreshRequested = Notification.Name("gitRefreshRequested")
 }

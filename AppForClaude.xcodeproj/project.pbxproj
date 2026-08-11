@@ -52,6 +52,10 @@
 		AA0043 /* FileBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0043 /* FileBrowserView.swift */; };
 		AA0044 /* ContextInspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0044 /* ContextInspectorView.swift */; };
 		AA0045 /* InspectorContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0045 /* InspectorContainerView.swift */; };
+		AA0046 /* GitService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0049 /* GitService.swift */; };
+		AA0047 /* GitViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0048 /* GitViewModel.swift */; };
+		AA0048 /* GitPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0046 /* GitPanelView.swift */; };
+		AA0049 /* DiffView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB0047 /* DiffView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -100,6 +104,10 @@
 		BB0043 /* FileBrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileBrowserView.swift; sourceTree = "<group>"; };
 		BB0044 /* ContextInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextInspectorView.swift; sourceTree = "<group>"; };
 		BB0045 /* InspectorContainerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorContainerView.swift; sourceTree = "<group>"; };
+		BB0046 /* GitPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitPanelView.swift; sourceTree = "<group>"; };
+		BB0047 /* DiffView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiffView.swift; sourceTree = "<group>"; };
+		BB0048 /* GitViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitViewModel.swift; sourceTree = "<group>"; };
+		BB0049 /* GitService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitService.swift; sourceTree = "<group>"; };
 		CC0001 /* AppForClaude.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AppForClaude.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -169,6 +177,8 @@
 				BB0043 /* FileBrowserView.swift */,
 				BB0044 /* ContextInspectorView.swift */,
 				BB0045 /* InspectorContainerView.swift */,
+				BB0046 /* GitPanelView.swift */,
+				BB0047 /* DiffView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -177,6 +187,7 @@
 			isa = PBXGroup;
 			children = (
 				BB0010 /* ContentViewModel.swift */,
+				BB0048 /* GitViewModel.swift */,
 			);
 			path = ViewModels;
 			sourceTree = "<group>";
@@ -201,6 +212,7 @@
 				BB0039 /* BackendTransport.swift */,
 				BB0040 /* ContextProcessor.swift */,
 				BB0041 /* ClaudeCodeClient.swift */,
+				BB0049 /* GitService.swift */,
 				BB0016 /* ProjectService.swift */,
 				BB0017 /* SessionService.swift */,
 				BB0019 /* PersistenceService.swift */,
@@ -314,6 +326,10 @@
 				AA0043 /* FileBrowserView.swift in Sources */,
 				AA0044 /* ContextInspectorView.swift in Sources */,
 				AA0045 /* InspectorContainerView.swift in Sources */,
+				AA0046 /* GitService.swift in Sources */,
+				AA0047 /* GitViewModel.swift in Sources */,
+				AA0048 /* GitPanelView.swift in Sources */,
+				AA0049 /* DiffView.swift in Sources */,
 				AA0016 /* ProjectService.swift in Sources */,
 				AA0017 /* SessionService.swift in Sources */,
 				AA0019 /* PersistenceService.swift in Sources */,

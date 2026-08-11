@@ -21,6 +21,7 @@ struct InspectorContainerView: View {
     enum InspectorTab: String, CaseIterable {
         case files  = "Files"
         case context = "Context"
+        case git    = "Git"
     }
 
     var body: some View {
@@ -60,6 +61,19 @@ struct InspectorContainerView: View {
                     messages: viewModel.messages(for: session),
                     session: session
                 )
+
+            case .git:
+                if let project = viewModel.project(for: session) {
+                    GitPanelView(projectPath: project.path)
+                } else {
+                    VStack {
+                        Spacer()
+                        Text("No project linked")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                }
             }
         }
     }
